@@ -10,7 +10,7 @@ on:
         type: string
 
       script:
-        description: "Original, fact-checked narration script"
+        description: "Original, researched and approved narration"
         required: true
         type: string
 
@@ -25,41 +25,55 @@ jobs:
   production:
     name: Generate and Validate Video
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout project
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg and voice engine
+      - name: Install FFmpeg and rendering dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg espeak-ng fonts-dejavu-core
+          sudo apt-get install -y \
+            ffmpeg \
+            fonts-dejavu-core
 
       - name: Install Python packages
         run: |
           python -m pip install --upgrade pip
           pip install -r producer/requirements.txt
 
+      - name: Download Piper American English voice
+        working-directory: producer
+        run: |
+          curl -fL \
+            "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx" \
+            -o voice.onnx
+
+          curl -fL \
+            "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json" \
+            -o voice.onnx.json
+
       - name: Generate American Pulse video
         working-directory: producer
         env:
-          AP_TOPIC: ${{ github.event.inputs.topic }}
-          AP_SCRIPT: ${{ github.event.inputs.script }}
-        run: python main.py
+          AP_TOPIC: ${{ inputs.topic }}
+          AP_SCRIPT: ${{ inputs.script }}
+        run: |
+          python main.py
 
       - name: Upload production files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: american-pulse-production
           path: producer/output/
           retention-days: 3
 
-      - name: Production result
+      - name: Production completed
         if: success()
-        run: echo "American Pulse video production completed."
+        run: echo "American Pulse Module 5 completed successfully."
