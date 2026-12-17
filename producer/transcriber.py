@@ -1,7 +1,5 @@
 
-import subprocess
 from pathlib import Path
-
 from faster_whisper import WhisperModel
 
 OUTPUT = Path("output")
@@ -9,6 +7,8 @@ OUTPUT.mkdir(exist_ok=True)
 
 
 def transcribe_audio(audio_path):
+    print("Loading Whisper speech recognition model...")
+
     model = WhisperModel(
         "base",
         device="cpu",
@@ -28,13 +28,18 @@ def transcribe_audio(audio_path):
 
         if text:
             results.append({
-                "start": segment.start,
-                "end": segment.end,
+                "start": float(segment.start),
+                "end": float(segment.end),
                 "text": text
             })
 
     if not results:
-        raise RuntimeError("No speech detected")
+        raise RuntimeError("Whisper could not detect any speech.")
+
+    print(
+        f"Transcription complete. "
+        f"Detected language: {info.language}"
+    )
 
     return results
 
@@ -52,15 +57,21 @@ def format_timestamp(seconds):
     milliseconds %= 1000
 
     return (
-        f"{hours:02}:{minutes:02}:"
-        f"{secs:02},{milliseconds:03}"
+        f"{hours:02}:"
+        f"{minutes:02}:"
+        f"{secs:02},"
+        f"{milliseconds:03}"
     )
 
 
 def create_srt(segments):
-    path = OUTPUT / "subtitles.srt"
+    subtitle_path = OUTPUT / "subtitles.srt"
 
-    with path.open("w", encoding="utf-8") as file:
+    with subtitle_path.open(
+        "w",
+        encoding="utf-8"
+    ) as file:
+
         for index, segment in enumerate(segments, 1):
             file.write(
                 f"{index}\n"
@@ -69,22 +80,33 @@ def create_srt(segments):
                 f"{segment['text']}\n\n"
             )
 
-    return path
+    print(f"Subtitle file created: {subtitle_path}")
+
+    return subtitle_path
 
 
 def validate_subtitles(segments):
-    previous_end = 0
+    if not segments:
+        raise RuntimeError("Subtitle list is empty.")
+
+    previous_start = -1
 
     for segment in segments:
-        if segment["start"] < previous_end:
-            raise RuntimeError("Overlapping subtitle timing")
+        if segment["start"] < 0:
+            raise RuntimeError("Negative subtitle timestamp.")
 
         if segment["end"] <= segment["start"]:
-            raise RuntimeError("Invalid subtitle duration")
+            raise RuntimeError("Invalid subtitle duration.")
+
+        if segment["start"] < previous_start:
+            raise RuntimeError("Subtitle timestamps are out of order.")
 
         if not segment["text"].strip():
-            raise RuntimeError("Empty subtitle")
+            raise RuntimeError("Empty subtitle text.")
 
-        previous_end = segment["end"]
+        previous_start = segment["start"]
 
-    return True
+    return {
+        "valid": True,
+        "subtitle_count": len(segments)
+    }
