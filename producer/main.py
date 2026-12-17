@@ -12,6 +12,12 @@ from renderer import (
     validate_video
 )
 
+from transcriber import (
+    transcribe_audio,
+    create_srt,
+    validate_subtitles
+)
+
 BRAND = "American Pulse"
 TAGLINE = "What's Trending. What's Next."
 
@@ -25,50 +31,35 @@ def clean_filename(text):
 
 
 def load_plan():
-    path = Path("production_plan.json")
-
-    if path.exists():
-        plan = json.loads(path.read_text(encoding="utf-8"))
-
-        if plan.get("status") != "approved_for_production":
-            raise ValueError(
-                "Plan must be approved before production."
-            )
-
-        return plan
-
     topic = os.environ.get("AP_TOPIC", "").strip()
     script = os.environ.get("AP_SCRIPT", "").strip()
 
     if not topic or not script:
         raise ValueError("Topic and script are required.")
 
-    return {
-        "title": topic,
-        "topic": topic,
-        "script": script,
-        "status": "approved_for_production"
-    }
-
-
-def main():
-    print(f"Starting {BRAND} production")
-
-    plan = load_plan()
-
-    title = plan["title"].strip()
-    script = plan["script"].strip()
-
-    if not title or not script:
-        raise ValueError("Title and script cannot be empty.")
-
-    if len(title) > 100:
-        raise ValueError("Title is too long.")
+    if len(topic) > 100:
+        raise ValueError("Topic is too long.")
 
     if len(script) < 100 or len(script) > 30000:
         raise ValueError("Script must contain 100–30000 characters.")
 
-    filename = clean_filename(title)
+    return {
+        "title": topic,
+        "topic": topic,
+        "script": script
+    }
+
+
+def main():
+    print("=" * 50)
+    print(BRAND)
+    print(TAGLINE)
+    print("=" * 50)
+
+    plan = load_plan()
+
+    title = plan["title"]
+    script = plan["script"]
 
     print("1. Creating thumbnail...")
     thumbnail = create_thumbnail(title)
@@ -76,38 +67,58 @@ def main():
     print("2. Generating Piper narration...")
     audio = create_voiceover(script)
 
-    print("3. Creating dynamic scenes and subtitles...")
-    video = create_video(script, title, audio)
+    print("3. Transcribing narration with Whisper...")
+    segments = transcribe_audio(audio)
 
+    print("4. Validating subtitle timing...")
+    subtitle_report = validate_subtitles(segments)
+
+    print("5. Creating SRT subtitles...")
+    subtitles = create_srt(segments)
+
+    print("6. Rendering captioned video...")
+    video = create_video(
+        script,
+        title,
+        audio,
+        subtitles
+    )
+
+    filename = clean_filename(title)
     final_video = OUTPUT / f"{filename}.mp4"
 
-    if video != final_video:
-        video.replace(final_video)
+    video.replace(final_video)
 
-    print("4. Validating video...")
-    report = validate_video(final_video)
+    print("7. Validating final MP4...")
+    video_report = validate_video(final_video)
 
-    report.update({
+    report = {
         "channel": BRAND,
         "tagline": TAGLINE,
         "title": title,
-        "topic": plan.get("topic", title),
+        "topic": plan["topic"],
+        "status": "production_completed",
         "video": str(final_video),
         "thumbnail": str(thumbnail),
-        "subtitle_file": "output/subtitles.srt",
+        "audio": str(audio),
+        "subtitles": str(subtitles),
         "voice_engine": "Piper",
-        "status": "production_completed",
-        "publishing_status": "not_uploaded",
-        "subtitle_timing": "estimated_from_script_word_counts"
-    })
+        "transcription_engine": "Faster Whisper",
+        "subtitle_validation": subtitle_report,
+        "video_validation": video_report,
+        "publishing_status": "not_uploaded"
+    }
 
-    (OUTPUT / "production_report.json").write_text(
+    report_path = OUTPUT / "production_report.json"
+
+    report_path.write_text(
         json.dumps(report, indent=2),
         encoding="utf-8"
     )
 
     print(json.dumps(report, indent=2))
-    print("American Pulse production completed.")
+
+    print("AMERICAN PULSE PRODUCTION SUCCESSFUL")
 
 
 if __name__ == "__main__":
