@@ -10,7 +10,7 @@ on:
         type: string
 
       script:
-        description: "Original, researched and approved narration"
+        description: "Original, researched narration script"
         required: true
         type: string
 
@@ -25,7 +25,7 @@ jobs:
   production:
     name: Generate and Validate Video
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout project
@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install FFmpeg and rendering dependencies
+      - name: Install FFmpeg
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -76,4 +76,4 @@ jobs:
 
       - name: Production completed
         if: success()
-        run: echo "American Pulse Module 5 completed successfully."
+        run: echo "American Pulse Module 6 completed successfully."
